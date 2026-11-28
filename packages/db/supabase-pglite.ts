@@ -74,6 +74,15 @@ const SUPABASE_STUBS = `
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+
+  -- Same as Supabase: extensions live in the extensions schema, and the
+  -- search path resolves unqualified names (e.g. vector) there too.
+  -- PGlite is one session, so set it on the session as well as the database.
+  create extension if not exists vector with schema extensions;
+  do $$ begin
+    execute format('alter database %I set search_path = "$user", public, extensions', current_database());
+  end $$;
+  set search_path = "$user", public, extensions;
 `;
 
 export async function listMigrations(dir: string): Promise<string[]> {
@@ -91,7 +100,6 @@ export async function listMigrations(dir: string): Promise<string[]> {
 
 export async function createSupabasePglite(options: CreateOptions = {}): Promise<SupabasePglite> {
   const db = await PGlite.create({ extensions: { vector } });
-  await db.exec("create extension if not exists vector;");
   await db.exec(SUPABASE_STUBS);
 
   if (!options.skipMigrations) {

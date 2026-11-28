@@ -25,9 +25,38 @@ afterAll(async () => {
 });
 
 describe("supabase-pglite", () => {
-  it("loads the vector extension", async () => {
+  it("installs vector in the extensions schema, like Supabase", async () => {
+    const res = await supa.db.query<{ schema: string }>(
+      "select n.nspname as schema from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'vector'",
+    );
+    expect(res.rows[0]?.schema).toBe("extensions");
+  });
+
+  it("resolves schema-qualified vector types and operators", async () => {
     const res = await supa.db.query<{ d: number }>(
-      "select '[1,2,3]'::vector <-> '[1,2,4]'::vector as d",
+      "select '[1,2,3]'::extensions.vector operator(extensions.<->) '[1,2,4]'::extensions.vector as d",
+    );
+    expect(res.rows[0]?.d).toBe(1);
+  });
+
+  it("resolves unqualified vector through the search path, as an API role too", async () => {
+    const d = await supa.as({ role: "authenticated", sub: "user_a" }, async (tx) => {
+      const res = await tx.query<{ d: number }>(
+        "select '[1,2,3]'::vector <-> '[1,2,4]'::vector as d",
+      );
+      return res.rows[0]?.d;
+    });
+    expect(d).toBe(1);
+  });
+
+  it("works from a function with search_path = ''", async () => {
+    await supa.db.exec(`
+      create function public.vec_distance(a extensions.vector, b extensions.vector) returns float8
+        language sql immutable set search_path = ''
+      as $$ select a operator(extensions.<->) b $$;
+    `);
+    const res = await supa.db.query<{ d: number }>(
+      "select public.vec_distance('[1,2,3]', '[1,2,4]') as d",
     );
     expect(res.rows[0]?.d).toBe(1);
   });
