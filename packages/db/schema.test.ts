@@ -16,10 +16,10 @@ const CA = "00000000-0000-4000-8000-0000000000ca";
 const CB = "00000000-0000-4000-8000-0000000000cb";
 
 /** A 1536-dim vector literal pointing mostly along axis `i`. */
-function vec(i: number, j?: number): string {
+function vec(i: number, j?: number, weight = 0.5): string {
   const v = new Array<number>(1536).fill(0);
   v[i] = 1;
-  if (j !== undefined) v[j] = 0.5;
+  if (j !== undefined) v[j] = weight;
   return `[${v.join(",")}]`;
 }
 
@@ -42,6 +42,22 @@ const LIMIT_CALLS = {
   match_chunks: `select * from public.match_chunks('${PA}', '${vec(0)}', 5)`,
 } as const;
 const LIMIT_FUNCTIONS = Object.keys(LIMIT_CALLS);
+
+/** Axis 0, an optional topic axis (0.4), and seeded random noise (mulberry32). */
+function noisy(seed: number, noise: number, topic?: number): string {
+  let a = seed >>> 0;
+  const rand = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296 - 0.5;
+  };
+  const v = Array.from({ length: 1536 }, () => rand() * noise);
+  v[0] = 1;
+  if (topic !== undefined) v[topic] = 0.4;
+  return `[${v.join(",")}]`;
+}
 
 async function rows<T>(tx: Transaction, sql: string, params: unknown[] = []): Promise<T[]> {
   return (await tx.query<T>(sql, params)).rows;
@@ -613,6 +629,60 @@ describe("match_chunks", () => {
     expect(res.map((r) => r.content)).toEqual(["a ready close", "a ready far"]);
     expect(res.every((r) => r.source_id === SA_READY)).toBe(true);
     expect(res[0]?.similarity).toBeCloseTo(1);
+  });
+
+  it("returns this project's chunks when a neighbour project crowds the index", async () => {
+    const CROWD_SOURCE = "00000000-0000-4000-8000-0000000000b2";
+    const result = await service(async (tx) => {
+      // Start from distinct vectors only (the shared seed has exact duplicates).
+      await tx.query("delete from public.knowledge_chunks");
+      // Project B: 60 ready chunks closer to the query than any of A's.
+      await tx.query(
+        `insert into public.knowledge_sources (id, project_id, title, type, status) values ($1, $2, 'B crowd', 'text', 'ready')`,
+        [CROWD_SOURCE, PB],
+      );
+      for (let i = 0; i < 60; i++) {
+        await tx.query(
+          "insert into public.knowledge_chunks (project_id, source_id, content, embedding) values ($1, $2, $3, $4)",
+          [PB, CROWD_SOURCE, `b crowd ${i}`, noisy(1000 + i, 0.01)],
+        );
+      }
+      // Project A: 5 ready chunks on one topic, further from the query.
+      for (let i = 0; i < 5; i++) {
+        await tx.query(
+          "insert into public.knowledge_chunks (project_id, source_id, content, embedding) values ($1, $2, $3, $4)",
+          [PA, SA_READY, `a extra ${i}`, noisy(2000 + i, 0.01, 1)],
+        );
+      }
+      // Use the HNSW index, as Postgres does on a large table.
+      await tx.exec("set local enable_seqscan = off; set local enable_sort = off");
+      const plan = await rows<{ "QUERY PLAN": string }>(
+        tx,
+        `explain select c.id from public.knowledge_chunks c where c.project_id = $1
+         order by c.embedding operator(extensions.<=>) $2 limit 5`,
+        [PA, vec(0)],
+      );
+      // Without iterative scans the global top-40 is all B, so A is starved.
+      await tx.exec("set local hnsw.iterative_scan = off");
+      const plain = await rows(
+        tx,
+        `select c.id from public.knowledge_chunks c where c.project_id = $1
+         order by c.embedding operator(extensions.<=>) $2 limit 5`,
+        [PA, vec(0)],
+      );
+      const matched = await rows<{ content: string; source_id: string; similarity: number }>(
+        tx,
+        "select * from public.match_chunks($1, $2, 5)",
+        [PA, vec(0)],
+      );
+      return { plan: plan.map((r) => r["QUERY PLAN"]).join("\n"), plain, matched };
+    });
+    expect(result.plan).toContain("knowledge_chunks_embedding_idx");
+    expect(result.plain.length).toBeLessThan(5);
+    expect(result.matched).toHaveLength(5);
+    expect(result.matched.every((r) => r.source_id === SA_READY)).toBe(true);
+    const sims = result.matched.map((r) => r.similarity);
+    expect(sims).toEqual([...sims].sort((x, y) => y - x));
   });
 
   it("respects the match count", async () => {

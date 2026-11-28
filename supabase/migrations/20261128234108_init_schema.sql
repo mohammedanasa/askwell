@@ -78,7 +78,7 @@ create table public.knowledge_chunks (
 create table public.conversations (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects (id) on delete cascade,
-  visitor_id text not null,
+  visitor_id text not null check (char_length(visitor_id) between 1 and 128),
   created_at timestamptz not null default now()
 );
 
@@ -376,6 +376,11 @@ end;
 $$;
 
 -- Top matching chunks of this project's `ready` sources, closest first.
+-- The HNSW index is global, so a plain scan would take the top ef_search
+-- candidates across all projects and then filter, starving a project whose
+-- chunks aren't in that set. Iterative scans keep reading the index until
+-- the filtered limit is met; relaxed_order may return slightly out of
+-- order, so the outer query re-sorts.
 create function public.match_chunks(
   p_project_id uuid,
   p_query_embedding extensions.vector(1536),
@@ -386,18 +391,23 @@ language sql
 stable
 security invoker
 set search_path = ''
+set hnsw.iterative_scan = 'relaxed_order'
 as $$
-  select
-    c.id,
-    c.source_id,
-    c.content,
-    1 - (c.embedding operator(extensions.<=>) p_query_embedding) as similarity
-  from public.knowledge_chunks c
-  join public.knowledge_sources s on s.id = c.source_id and s.project_id = c.project_id
-  where c.project_id = p_project_id
-    and s.status = 'ready'
-  order by c.embedding operator(extensions.<=>) p_query_embedding
-  limit least(greatest(p_match_count, 0), 50)
+  select m.id, m.source_id, m.content, 1 - m.distance as similarity
+  from (
+    select
+      c.id,
+      c.source_id,
+      c.content,
+      c.embedding operator(extensions.<=>) p_query_embedding as distance
+    from public.knowledge_chunks c
+    join public.knowledge_sources s on s.id = c.source_id and s.project_id = c.project_id
+    where c.project_id = p_project_id
+      and s.status = 'ready'
+    order by c.embedding operator(extensions.<=>) p_query_embedding
+    limit least(greatest(p_match_count, 0), 50)
+  ) m
+  order by m.distance
 $$;
 
 -- ---------------------------------------------------------------------------
