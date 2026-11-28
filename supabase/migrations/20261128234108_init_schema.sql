@@ -31,7 +31,7 @@ create table public.accounts (
 create table public.projects (
   id uuid primary key default gen_random_uuid(),
   owner_id text not null references public.accounts (clerk_user_id) on delete cascade,
-  name text not null check (length(btrim(name)) between 1 and 100),
+  name text not null check (char_length(btrim(name)) between 1 and 100),
   public_key text not null unique check (public_key ~ '^pk_[A-Za-z0-9_-]{8,128}$'),
   messages_used integer not null default 0 check (messages_used >= 0),
   period_start timestamptz not null default date_trunc('month', now(), 'UTC'),
@@ -43,16 +43,17 @@ create table public.widget_configs (
   button_color text not null default '#000000' check (button_color ~ '^#[0-9a-fA-F]{6}$'),
   position text not null default 'bottom-right'
     check (position in ('bottom-right', 'bottom-left', 'top-right', 'top-left')),
-  label text not null default 'Chat with us',
+  label text not null default 'Chat with us' check (char_length(btrim(label)) between 1 and 40),
   animation text not null default 'fade' check (animation in ('fade', 'slide', 'scale')),
-  header_text text not null default 'How can we help?',
+  header_text text not null default 'How can we help?'
+    check (char_length(btrim(header_text)) between 1 and 60),
   show_badge boolean not null default true
 );
 
 create table public.knowledge_sources (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects (id) on delete cascade,
-  title text not null,
+  title text not null check (char_length(btrim(title)) between 1 and 200),
   type text not null check (type in ('text', 'pdf', 'md', 'txt')),
   storage_key text,
   status text not null check (status in ('uploading', 'processing', 'ready', 'failed')),
@@ -86,7 +87,12 @@ create table public.messages (
   conversation_id uuid not null references public.conversations (id) on delete cascade,
   role text not null check (role in ('visitor', 'bot')),
   body text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Visitor messages: MAX_MESSAGE_CHARS (1,000). Bot replies: a generous cap.
+  constraint messages_body_length check (
+    char_length(body) >= 1
+    and char_length(body) <= case when role = 'visitor' then 1000 else 20000 end
+  )
 );
 
 -- ---------------------------------------------------------------------------

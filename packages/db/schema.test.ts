@@ -658,6 +658,23 @@ describe("cascade", () => {
 });
 
 describe("constraints", () => {
+  it("accepts values at the limits", async () => {
+    await service(async (tx) => {
+      await tx.query(
+        `update public.widget_configs set label = repeat('a', 40), header_text = repeat('b', 60), button_color = '#A1b2C3' where project_id = $1`,
+        [PA],
+      );
+      await tx.query("update public.projects set name = repeat('a', 100) where id = $1", [PA]);
+      await tx.query("update public.knowledge_sources set title = repeat('a', 200) where id = $1", [
+        SA_READY,
+      ]);
+      await tx.query(
+        "insert into public.messages (conversation_id, role, body) values ($1, 'visitor', repeat('a', 1000)), ($1, 'bot', repeat('b', 5000))",
+        [CA],
+      );
+    });
+  });
+
   it.each([
     ["bad plan", `insert into public.accounts (clerk_user_id, plan) values ('x', 'gold')`],
     [
@@ -682,6 +699,35 @@ describe("constraints", () => {
       `update public.knowledge_sources set storage_key = null where id = '${SA_PROCESSING}'`,
     ],
     ["bad role", `update public.messages set role = 'admin' where conversation_id = '${CA}'`],
+    [
+      "project name over 100",
+      `update public.projects set name = repeat('a', 101) where id = '${PA}'`,
+    ],
+    ["empty title", `update public.knowledge_sources set title = ' ' where id = '${SA_READY}'`],
+    [
+      "title over 200",
+      `update public.knowledge_sources set title = repeat('a', 201) where id = '${SA_READY}'`,
+    ],
+    [
+      "label over 40",
+      `update public.widget_configs set label = repeat('a', 41) where project_id = '${PA}'`,
+    ],
+    [
+      "header over 60",
+      `update public.widget_configs set header_text = repeat('a', 61) where project_id = '${PA}'`,
+    ],
+    [
+      "empty message",
+      `insert into public.messages (conversation_id, role, body) values ('${CA}', 'bot', '')`,
+    ],
+    [
+      "visitor message over 1,000",
+      `insert into public.messages (conversation_id, role, body) values ('${CA}', 'visitor', repeat('a', 1001))`,
+    ],
+    [
+      "bot reply over 20,000",
+      `insert into public.messages (conversation_id, role, body) values ('${CA}', 'bot', repeat('a', 20001))`,
+    ],
     ["empty project name", `update public.projects set name = '  ' where id = '${PA}'`],
     [
       "duplicate public key",
