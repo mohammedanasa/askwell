@@ -1,0 +1,20 @@
+# Dependencies
+node_modules
+
+# Builds
+.next
+dist
+out
+*.tsbuildinfo
+next-env.d.ts
+
+# Env files (.env.example stays tracked)
+.env
+.env*.local
+!.env.example
+
+# Vercel
+.vercel
+
+# OS
+.DS_Store

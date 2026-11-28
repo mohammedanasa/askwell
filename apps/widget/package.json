@@ -1,0 +1,15 @@
+{
+  "name": "@askwell/widget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run",
+    "build": "node scripts/build.ts && node scripts/check-size.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
