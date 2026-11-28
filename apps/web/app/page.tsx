@@ -1,9 +1,27 @@
-import { APP_NAME } from "@askwell/shared";
+import { Demo } from "./_landing/Demo";
+import { Footer } from "./_landing/Footer";
+import { Hero } from "./_landing/Hero";
+import { HowItWorks } from "./_landing/HowItWorks";
+import { Install } from "./_landing/Install";
+import { Pricing } from "./_landing/Pricing";
 
 export default function Home() {
   return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-4xl font-semibold tracking-tight">{APP_NAME}</h1>
-    </main>
+    <div data-theme="dark" className="relative isolate min-h-screen overflow-clip bg-bg text-fg">
+      {/* Soft light behind the glass panels, so their blur has something to show. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-pill bg-glow blur-glow" />
+        <div className="absolute top-[40%] -left-48 size-[28rem] rounded-pill bg-glow blur-glow" />
+        <div className="absolute top-[70%] -right-48 size-[28rem] rounded-pill bg-glow blur-glow" />
+      </div>
+      <main>
+        <Hero />
+        <HowItWorks />
+        <Demo />
+        <Pricing />
+        <Install />
+      </main>
+      <Footer />
+    </div>
   );
 }
