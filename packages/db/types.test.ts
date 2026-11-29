@@ -42,21 +42,18 @@ const TABLE_COLUMNS: { [T in TableName]: Record<keyof PublicSchema["Tables"][T][
   },
 };
 
-// Zero-argument functions get Record<PropertyKey, never>, so only `{}` fits.
-type ArgFixture<F extends FunctionName> = [PublicSchema["Functions"][F]["Args"]] extends [never]
-  ? Record<PropertyKey, never>
-  : Record<keyof PublicSchema["Functions"][F]["Args"], true>;
+// Zero-argument functions (`Args: never`) get Record<PropertyKey, never>, so only `{}` fits.
+type ArgsFixture<A> = [A] extends [never] ? Record<PropertyKey, never> : Record<keyof A, true>;
+type ArgFixture<F extends FunctionName> = ArgsFixture<PublicSchema["Functions"][F]["Args"]>;
 
 // @ts-expect-error a zero-argument function's fixture can't list an argument.
-const ZERO_ARG_EXTRA_KEY: ArgFixture<"owned_project_ids"> = { p_unused: true };
+const ZERO_ARG_EXTRA_KEY: ArgsFixture<never> = { p_unused: true };
 void ZERO_ARG_EXTRA_KEY;
 
 const FUNCTION_ARGS: { [F in FunctionName]: ArgFixture<F> } = {
   consume_message: { p_limit: true, p_project_id: true },
   create_project: { p_max_projects: true, p_name: true, p_owner_id: true, p_public_key: true },
   match_chunks: { p_match_count: true, p_project_id: true, p_query_embedding: true },
-  owned_conversation_ids: {},
-  owned_project_ids: {},
   reserve_knowledge_source: {
     p_max_sources: true,
     p_project_id: true,
