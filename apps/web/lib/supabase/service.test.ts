@@ -23,17 +23,13 @@ afterEach(() => {
 describe("createServiceClient", () => {
   it("uses the secret key and never persists or refreshes sessions", () => {
     createServiceClient();
-    expect(createClient).toHaveBeenCalledWith(
-      "https://dev.supabase.co",
-      "sb_secret_test",
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false,
-        },
+    expect(createClient).toHaveBeenCalledWith("https://dev.supabase.co", "sb_secret_test", {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
       },
-    );
+    });
   });
 
   it("builds a new client per call", () => {

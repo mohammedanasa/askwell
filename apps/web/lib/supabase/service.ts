@@ -14,10 +14,7 @@ import type { Database } from "@askwell/db";
 import { requireEnv, supabaseUrl } from "./env";
 
 export function createServiceClient(): SupabaseClient<Database> {
-  const secretKey = requireEnv(
-    "SUPABASE_SECRET_KEY",
-    process.env.SUPABASE_SECRET_KEY,
-  );
+  const secretKey = requireEnv("SUPABASE_SECRET_KEY", process.env.SUPABASE_SECRET_KEY);
   return createClient<Database>(supabaseUrl(), secretKey, {
     auth: {
       persistSession: false,

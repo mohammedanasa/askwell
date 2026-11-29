@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  MissingEnvError,
-  requireEnv,
-  supabasePublishableKey,
-  supabaseUrl,
-} from "./env";
+import { MissingEnvError, requireEnv, supabasePublishableKey, supabaseUrl } from "./env";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -17,9 +12,7 @@ describe("requireEnv", () => {
 
   it.each([undefined, ""])("throws naming the variable when %j", (value) => {
     expect(() => requireEnv("MY_VAR", value)).toThrow(MissingEnvError);
-    expect(() => requireEnv("MY_VAR", value)).toThrow(
-      "Missing environment variable: MY_VAR",
-    );
+    expect(() => requireEnv("MY_VAR", value)).toThrow("Missing environment variable: MY_VAR");
   });
 });
 
@@ -35,8 +28,6 @@ describe("supabase env readers", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
     expect(supabaseUrl).toThrow("NEXT_PUBLIC_SUPABASE_URL");
-    expect(supabasePublishableKey).toThrow(
-      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-    );
+    expect(supabasePublishableKey).toThrow("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
   });
 });
