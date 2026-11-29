@@ -16,6 +16,11 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # FAKE Clerk key so the build is deterministic and never needs a real one.
+      # Format-valid only: "pk_test_" + base64("ci-placeholder.clerk.accounts.dev$").
+      # It points at no Clerk instance and grants nothing. Never put a real key here.
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktcGxhY2Vob2xkZXIuY2xlcmsuYWNjb3VudHMuZGV2JA==
     steps:
       - uses: actions/checkout@v7
 

@@ -1,9 +1,9 @@
+import { PLAN_LIMITS, type PlanLimits } from "@askwell/shared";
 import { Button } from "../../components/Button";
 import { GlassPanel } from "../../components/GlassPanel";
 import { Section } from "../../components/Section";
-import { PLAN_LIMITS } from "./pricing-mock";
 
-type Plan = (typeof PLAN_LIMITS)["free"];
+type Plan = PlanLimits;
 
 const count = (value: number) => value.toLocaleString("en-US");
 const unlocked = (plan: Plan, pro: string, free: string) => (plan.customize ? pro : free);

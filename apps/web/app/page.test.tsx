@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { APP_NAME } from "@askwell/shared";
-import { PLAN_LIMITS } from "./_landing/pricing-mock";
+import { PLAN_LIMITS } from "@askwell/shared";
 import Home from "./page";
 
 const html = renderToStaticMarkup(<Home />);
