@@ -4,7 +4,8 @@ import { createSupabasePglite, type SupabasePglite } from "./supabase-pglite";
 let supa: SupabasePglite;
 
 beforeAll(async () => {
-  supa = await createSupabasePglite();
+  // The helper alone, on an empty Supabase-like database (default privileges intact).
+  supa = await createSupabasePglite({ skipMigrations: true });
   // Throwaway table for this test only (not a migration).
   await supa.db.exec(`
     create table public.notes (
