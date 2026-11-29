@@ -1,11 +1,46 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { APP_NAME } from "@askwell/shared";
+import { Button } from "../../components/Button";
+import { EmptyState } from "../../components/EmptyState";
 import { DashboardNav } from "../../components/dashboard/DashboardNav";
+import { ensureAccount } from "../../lib/accounts";
 
-// Each page calls auth.protect() itself; this layout holds no data.
-export default function DashboardLayout({ children }: { children: ReactNode }) {
+/** True once the owner's `accounts` row exists (created on first visit). */
+async function accountReady(): Promise<boolean> {
+  // The user ID comes only from Clerk's server session.
+  const { userId } = await auth.protect();
+  try {
+    await ensureAccount(userId);
+    return true;
+  } catch (error) {
+    console.error("dashboard: ensureAccount failed", error);
+    return false;
+  }
+}
+
+/**
+ * Shown in place of the page when the account row can't be created.
+ * `error.tsx` sits inside this layout, so it can't catch this layout's errors;
+ * this mirrors its look and copy instead.
+ */
+function AccountError() {
+  return (
+    <div role="alert">
+      <EmptyState
+        title="Something went wrong"
+        body="We couldn't set up your account. Try again, and if it keeps happening, reload the page."
+        action={<Button href="/dashboard">Try again</Button>}
+      />
+    </div>
+  );
+}
+
+// Each page also calls auth.protect() itself.
+export default async function DashboardLayout({ children }: { children: ReactNode }) {
+  const ready = await accountReady();
   return (
     <div data-theme="light" className="relative isolate min-h-screen overflow-clip bg-bg text-fg">
       {/* Soft shade behind the glass panels, so their blur has something to show. */}
@@ -27,7 +62,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <aside className="md:w-48 md:shrink-0">
           <DashboardNav />
         </aside>
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="min-w-0 flex-1">{ready ? children : <AccountError />}</main>
       </div>
     </div>
   );
