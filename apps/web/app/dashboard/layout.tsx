@@ -32,7 +32,13 @@ function AccountError() {
       <EmptyState
         title="Something went wrong"
         body="We couldn't set up your account. Try again, and if it keeps happening, reload the page."
-        action={<Button href="/dashboard">Try again</Button>}
+        action={
+          // A plain GET form does a full page load, so this layout renders
+          // again and retries setup. A <Link> would keep the failed layout.
+          <form action="/dashboard">
+            <Button type="submit">Try again</Button>
+          </form>
+        }
       />
     </div>
   );

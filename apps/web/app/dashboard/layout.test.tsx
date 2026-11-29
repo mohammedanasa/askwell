@@ -36,4 +36,10 @@ describe("dashboard layout", () => {
     expect(html).toContain("couldn&#x27;t set up your account");
     expect(html).not.toContain("page content");
   });
+
+  it("retries with a full page load, so the layout runs setup again", async () => {
+    ensureAccount.mockRejectedValueOnce(new Error("db down"));
+    const html = await render();
+    expect(html).toMatch(/<form action="\/dashboard"><button type="submit"[^>]*>Try again<\/button><\/form>/);
+  });
 });
