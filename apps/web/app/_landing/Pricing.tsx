@@ -1,14 +1,12 @@
+import { PLAN_LIMITS, type PlanLimits } from "@askwell/shared";
 import { Button } from "../../components/Button";
 import { GlassPanel } from "../../components/GlassPanel";
 import { Section } from "../../components/Section";
-import { PLAN_LIMITS } from "./pricing-mock";
-
-type Plan = (typeof PLAN_LIMITS)["free"];
 
 const count = (value: number) => value.toLocaleString("en-US");
-const unlocked = (plan: Plan, pro: string, free: string) => (plan.customize ? pro : free);
+const unlocked = (plan: PlanLimits, pro: string, free: string) => (plan.customize ? pro : free);
 
-const rows: Array<{ label: string; value: (plan: Plan) => string }> = [
+const rows: Array<{ label: string; value: (plan: PlanLimits) => string }> = [
   { label: "Projects", value: (p) => count(p.projects) },
   { label: "Messages / month (per project)", value: (p) => count(p.messagesPerMonth) },
   { label: "Knowledge sources (per project)", value: (p) => count(p.knowledgeSources) },
