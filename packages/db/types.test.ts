@@ -42,11 +42,16 @@ const TABLE_COLUMNS: { [T in TableName]: Record<keyof PublicSchema["Tables"][T][
   },
 };
 
-type ArgNames<F extends FunctionName> = PublicSchema["Functions"][F]["Args"] extends never
-  ? never
-  : keyof PublicSchema["Functions"][F]["Args"];
+// Zero-argument functions get Record<PropertyKey, never>, so only `{}` fits.
+type ArgFixture<F extends FunctionName> = [PublicSchema["Functions"][F]["Args"]] extends [never]
+  ? Record<PropertyKey, never>
+  : Record<keyof PublicSchema["Functions"][F]["Args"], true>;
 
-const FUNCTION_ARGS: { [F in FunctionName]: Record<ArgNames<F>, true> } = {
+// @ts-expect-error a zero-argument function's fixture can't list an argument.
+const ZERO_ARG_EXTRA_KEY: ArgFixture<"owned_project_ids"> = { p_unused: true };
+void ZERO_ARG_EXTRA_KEY;
+
+const FUNCTION_ARGS: { [F in FunctionName]: ArgFixture<F> } = {
   consume_message: { p_limit: true, p_project_id: true },
   create_project: { p_max_projects: true, p_name: true, p_owner_id: true, p_public_key: true },
   match_chunks: { p_match_count: true, p_project_id: true, p_query_embedding: true },
@@ -92,15 +97,25 @@ describe("types.ts", () => {
   });
 
   it("has every function and argument in the migration", async () => {
-    const res = await supa.db.query<{ proname: string; args: string[] | null }>(
-      "select proname, proargnames as args from pg_proc where pronamespace = 'public'::regnamespace",
+    // Input arguments only (IN, INOUT, VARIADIC; null modes = all IN), so
+    // RETURNS TABLE columns are left out.
+    const res = await supa.db.query<{ proname: string; args: string[] }>(
+      `select p.proname,
+              coalesce(
+                array_agg(a.name order by a.name) filter (where a.name is not null),
+                '{}'
+              ) as args
+       from pg_proc p
+       left join lateral unnest(
+         coalesce(p.proargnames, '{}'),
+         coalesce(p.proargmodes::text[], array_fill('i'::text, array[cardinality(coalesce(p.proargnames, '{}'))]))
+       ) as a(name, mode) on a.mode in ('i', 'b', 'v')
+       where p.pronamespace = 'public'::regnamespace
+       group by p.oid, p.proname`,
     );
-    const actual = Object.fromEntries(
-      res.rows.map((r) => [
-        r.proname,
-        [...(r.args ?? [])].filter((a) => a.startsWith("p_")).sort(),
-      ]),
-    );
+    const names = res.rows.map((r) => r.proname);
+    expect(names.length, "overloaded function names").toBe(new Set(names).size);
+    const actual = Object.fromEntries(res.rows.map((r) => [r.proname, [...r.args].sort()]));
     const expected = Object.fromEntries(
       Object.entries(FUNCTION_ARGS).map(([f, args]) => [f, Object.keys(args).sort()]),
     );

@@ -31,7 +31,7 @@ create table public.accounts (
 create table public.projects (
   id uuid primary key default gen_random_uuid(),
   owner_id text not null references public.accounts (clerk_user_id) on delete cascade,
-  name text not null check (char_length(btrim(name)) between 1 and 100),
+  name text not null check (char_length(name) <= 100 and btrim(name) <> ''),
   public_key text not null unique check (public_key ~ '^pk_[A-Za-z0-9_-]{8,128}$'),
   messages_used integer not null default 0 check (messages_used >= 0),
   period_start timestamptz not null default date_trunc('month', now(), 'UTC'),
@@ -43,17 +43,17 @@ create table public.widget_configs (
   button_color text not null default '#000000' check (button_color ~ '^#[0-9a-fA-F]{6}$'),
   position text not null default 'bottom-right'
     check (position in ('bottom-right', 'bottom-left', 'top-right', 'top-left')),
-  label text not null default 'Chat with us' check (char_length(btrim(label)) between 1 and 40),
+  label text not null default 'Chat with us' check (char_length(label) <= 40 and btrim(label) <> ''),
   animation text not null default 'fade' check (animation in ('fade', 'slide', 'scale')),
   header_text text not null default 'How can we help?'
-    check (char_length(btrim(header_text)) between 1 and 60),
+    check (char_length(header_text) <= 60 and btrim(header_text) <> ''),
   show_badge boolean not null default true
 );
 
 create table public.knowledge_sources (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects (id) on delete cascade,
-  title text not null check (char_length(btrim(title)) between 1 and 200),
+  title text not null check (char_length(title) <= 200 and btrim(title) <> ''),
   type text not null check (type in ('text', 'pdf', 'md', 'txt')),
   storage_key text,
   status text not null check (status in ('uploading', 'processing', 'ready', 'failed')),
@@ -246,14 +246,14 @@ end;
 $$;
 
 -- Reserves a knowledge source, refusing at the plan limit. Files start as
--- `uploading` (p_storage_key set); pasted text starts as `processing`.
+-- `uploading` (p_storage_key set); pasted text omits it and starts as `processing`.
 -- `uploading` rows older than 2 hours are reclaimed (deleted) first and don't count.
 create function public.reserve_knowledge_source(
   p_project_id uuid,
   p_title text,
   p_type text,
-  p_storage_key text,
-  p_max_sources integer
+  p_max_sources integer,
+  p_storage_key text default null
 )
 returns public.knowledge_sources
 language plpgsql
@@ -330,13 +330,13 @@ end;
 $$;
 
 -- Saves a visitor message and the bot reply. Creates the conversation when
--- p_conversation_id is null; refuses one that isn't this project's and this visitor's.
+-- p_conversation_id is null or omitted (the first turn); refuses one that isn't this project's and this visitor's.
 create function public.save_chat_turn(
   p_project_id uuid,
-  p_conversation_id uuid,
   p_visitor_id text,
   p_visitor_body text,
-  p_bot_body text
+  p_bot_body text,
+  p_conversation_id uuid default null
 )
 returns uuid
 language plpgsql
@@ -380,7 +380,8 @@ $$;
 -- candidates across all projects and then filter, starving a project whose
 -- chunks aren't in that set. Iterative scans keep reading the index until
 -- the filtered limit is met; relaxed_order may return slightly out of
--- order, so the outer query re-sorts.
+-- order, so the outer query re-sorts (materialized CTE + `distance + 0`, per
+-- the pgvector README, so the planner can't skip that sort).
 create function public.match_chunks(
   p_project_id uuid,
   p_query_embedding extensions.vector(1536),
@@ -393,8 +394,7 @@ security invoker
 set search_path = ''
 set hnsw.iterative_scan = 'relaxed_order'
 as $$
-  select m.id, m.source_id, m.content, 1 - m.distance as similarity
-  from (
+  with m as materialized (
     select
       c.id,
       c.source_id,
@@ -406,8 +406,10 @@ as $$
       and s.status = 'ready'
     order by c.embedding operator(extensions.<=>) p_query_embedding
     limit least(greatest(p_match_count, 0), 50)
-  ) m
-  order by m.distance
+  )
+  select m.id, m.source_id, m.content, 1 - m.distance as similarity
+  from m
+  order by m.distance + 0
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -419,13 +421,13 @@ grant execute on function public.owned_project_ids() to authenticated;
 grant execute on function public.owned_conversation_ids() to authenticated;
 
 revoke all on function public.create_project(text, text, text, integer) from public, anon, authenticated;
-revoke all on function public.reserve_knowledge_source(uuid, text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.reserve_knowledge_source(uuid, text, text, integer, text) from public, anon, authenticated;
 revoke all on function public.consume_message(uuid, integer) from public, anon, authenticated;
-revoke all on function public.save_chat_turn(uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.save_chat_turn(uuid, text, text, text, uuid) from public, anon, authenticated;
 revoke all on function public.match_chunks(uuid, extensions.vector, integer) from public, anon, authenticated;
 
 grant execute on function public.create_project(text, text, text, integer) to service_role;
-grant execute on function public.reserve_knowledge_source(uuid, text, text, text, integer) to service_role;
+grant execute on function public.reserve_knowledge_source(uuid, text, text, integer, text) to service_role;
 grant execute on function public.consume_message(uuid, integer) to service_role;
-grant execute on function public.save_chat_turn(uuid, uuid, text, text, text) to service_role;
+grant execute on function public.save_chat_turn(uuid, text, text, text, uuid) to service_role;
 grant execute on function public.match_chunks(uuid, extensions.vector, integer) to service_role;

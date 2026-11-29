@@ -36,9 +36,9 @@ const TABLES = [
 /** A real call of each limit function (right signature), so errors are about privileges. */
 const LIMIT_CALLS = {
   create_project: "select * from public.create_project('user_a', 'X', 'pk_xxxxxxxxxxxx', 5)",
-  reserve_knowledge_source: `select * from public.reserve_knowledge_source('${PA}', 'X', 'text', null, 25)`,
+  reserve_knowledge_source: `select * from public.reserve_knowledge_source('${PA}', 'X', 'text', 25)`,
   consume_message: `select * from public.consume_message('${PA}', 100)`,
-  save_chat_turn: `select public.save_chat_turn('${PA}', null, 'v', 'q', 'a')`,
+  save_chat_turn: `select public.save_chat_turn('${PA}', 'v', 'q', 'a')`,
   match_chunks: `select * from public.match_chunks('${PA}', '${vec(0)}', 5)`,
 } as const;
 const LIMIT_FUNCTIONS = Object.keys(LIMIT_CALLS);
@@ -432,12 +432,12 @@ describe("reserve_knowledge_source", () => {
     const res = await service(async (tx) => ({
       file: await one<{ status: string }>(
         tx,
-        "select * from public.reserve_knowledge_source($1, 'Doc', 'pdf', 'a/new.pdf', 25)",
+        "select * from public.reserve_knowledge_source($1, 'Doc', 'pdf', 25, 'a/new.pdf')",
         [PA],
       ),
       text: await one<{ status: string }>(
         tx,
-        "select * from public.reserve_knowledge_source($1, 'Note', 'text', null, 25)",
+        "select * from public.reserve_knowledge_source($1, 'Note', 'text', 25)",
         [PA],
       ),
     }));
@@ -450,11 +450,11 @@ describe("reserve_knowledge_source", () => {
     await expect(
       service(async (tx) => {
         await tx.query(
-          "select * from public.reserve_knowledge_source($1, 'Third', 'md', 'a/x.md', 3)",
+          "select * from public.reserve_knowledge_source($1, 'Third', 'md', 3, 'a/x.md')",
           [PA],
         );
         await tx.query(
-          "select * from public.reserve_knowledge_source($1, 'Fourth', 'text', null, 3)",
+          "select * from public.reserve_knowledge_source($1, 'Fourth', 'text', 3)",
           [PA],
         );
       }),
@@ -465,7 +465,7 @@ describe("reserve_knowledge_source", () => {
     const res = await service(async (tx) => {
       const stale = await one<{ id: string }>(
         tx,
-        "select * from public.reserve_knowledge_source($1, 'Stale', 'txt', 'a/stale.txt', 3)",
+        "select * from public.reserve_knowledge_source($1, 'Stale', 'txt', 3, 'a/stale.txt')",
         [PA],
       );
       await tx.query(
@@ -475,7 +475,7 @@ describe("reserve_knowledge_source", () => {
       // At the limit (3) unless the stale row is reclaimed.
       const fresh = await one<{ id: string }>(
         tx,
-        "select * from public.reserve_knowledge_source($1, 'Fresh', 'txt', 'a/fresh.txt', 3)",
+        "select * from public.reserve_knowledge_source($1, 'Fresh', 'txt', 3, 'a/fresh.txt')",
         [PA],
       );
       const left = await rows(tx, "select id from public.knowledge_sources where id = $1", [
@@ -494,7 +494,7 @@ describe("reserve_knowledge_source", () => {
         [SA_PROCESSING],
       );
       await tx.query(
-        "select * from public.reserve_knowledge_source($1, 'Recent', 'pdf', 'a/r.pdf', 25)",
+        "select * from public.reserve_knowledge_source($1, 'Recent', 'pdf', 25, 'a/r.pdf')",
         [PA],
       );
       const n = await one<{ n: number }>(
@@ -510,7 +510,7 @@ describe("reserve_knowledge_source", () => {
     await expect(
       service((tx) =>
         tx.query(
-          "select * from public.reserve_knowledge_source(gen_random_uuid(), 'X', 'text', null, 3)",
+          "select * from public.reserve_knowledge_source(gen_random_uuid(), 'X', 'text', 3)",
         ),
       ),
     ).rejects.toMatchObject({ code: "AW002" });
@@ -566,7 +566,7 @@ describe("save_chat_turn", () => {
     const res = await service(async (tx) => {
       const { id } = await one<{ id: string }>(
         tx,
-        "select public.save_chat_turn($1, null, 'v_new', 'question', 'answer') as id",
+        "select public.save_chat_turn($1, 'v_new', 'question', 'answer') as id",
         [PA],
       );
       const conv = await one(
@@ -590,7 +590,7 @@ describe("save_chat_turn", () => {
 
   it("appends to an existing conversation", async () => {
     const n = await service(async (tx) => {
-      await tx.query("select public.save_chat_turn($1, $2, 'visitor_a', 'q2', 'a2')", [PA, CA]);
+      await tx.query("select public.save_chat_turn($1, 'visitor_a', 'q2', 'a2', $2)", [PA, CA]);
       return one<{ n: number }>(
         tx,
         "select count(*)::int as n from public.messages where conversation_id = $1",
@@ -603,7 +603,7 @@ describe("save_chat_turn", () => {
   it("refuses a conversation from another project", async () => {
     await expect(
       service((tx) =>
-        tx.query("select public.save_chat_turn($1, $2, 'visitor_b', 'q', 'a')", [PA, CB]),
+        tx.query("select public.save_chat_turn($1, 'visitor_b', 'q', 'a', $2)", [PA, CB]),
       ),
     ).rejects.toMatchObject({ message: "not_found", code: "AW002" });
   });
@@ -611,7 +611,7 @@ describe("save_chat_turn", () => {
   it("refuses another visitor's conversation", async () => {
     await expect(
       service((tx) =>
-        tx.query("select public.save_chat_turn($1, $2, 'someone_else', 'q', 'a')", [PA, CA]),
+        tx.query("select public.save_chat_turn($1, 'someone_else', 'q', 'a', $2)", [PA, CA]),
       ),
     ).rejects.toMatchObject({ code: "AW002" });
   });
@@ -799,6 +799,22 @@ describe("constraints", () => {
       `insert into public.messages (conversation_id, role, body) values ('${CA}', 'bot', repeat('a', 20001))`,
     ],
     ["empty project name", `update public.projects set name = '  ' where id = '${PA}'`],
+    [
+      "padded project name over 100",
+      `update public.projects set name = repeat(' ', 100) || 'x' where id = '${PA}'`,
+    ],
+    [
+      "padded label over 40",
+      `update public.widget_configs set label = repeat(' ', 40) || 'x' where project_id = '${PA}'`,
+    ],
+    [
+      "padded header over 60",
+      `update public.widget_configs set header_text = repeat(' ', 60) || 'x' where project_id = '${PA}'`,
+    ],
+    [
+      "padded title over 200",
+      `update public.knowledge_sources set title = repeat(' ', 200) || 'x' where id = '${SA_READY}'`,
+    ],
     [
       "duplicate public key",
       `update public.projects set public_key = 'pk_bbbbbbbbbbbb' where id = '${PA}'`,
