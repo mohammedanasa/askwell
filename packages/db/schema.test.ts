@@ -273,10 +273,23 @@ describe("anon", () => {
 
   it.each([
     ...Object.entries(LIMIT_CALLS),
-    ["owned_project_ids", "select public.owned_project_ids()"],
-    ["owned_conversation_ids", "select public.owned_conversation_ids()"],
+    ["owned_project_ids", "select private.owned_project_ids()"],
+    ["owned_conversation_ids", "select private.owned_conversation_ids()"],
   ])("can't execute %s", async (_fn, sql) => {
     await expect(anon((tx) => tx.query(sql))).rejects.toThrow(/permission denied/);
+  });
+
+  it("can't use the private schema", async () => {
+    const res = await supa.db.query<{ anon: boolean; auth: boolean; svc: boolean }>(`
+      select
+        has_schema_privilege('anon', 'private', 'usage') as anon,
+        has_schema_privilege('authenticated', 'private', 'usage') as auth,
+        has_schema_privilege('service_role', 'private', 'usage') as svc
+    `);
+    expect(res.rows[0]).toEqual({ anon: false, auth: true, svc: false });
+    await expect(anon((tx) => tx.query("select private.owned_project_ids()"))).rejects.toThrow(
+      /permission denied for schema private/,
+    );
   });
 
   it("has no table, column, sequence or function privilege (catalog check)", async () => {
@@ -326,23 +339,29 @@ describe("anon", () => {
 });
 
 describe("function definitions", () => {
-  it("every function has search_path = '' and only the two helpers are SECURITY DEFINER", async () => {
+  it("every function has search_path = ''; only the private helpers are SECURITY DEFINER", async () => {
     const res = await supa.db.query<{
-      proname: string;
+      name: string;
       prosecdef: boolean;
       proconfig: string[] | null;
     }>(
-      "select proname, prosecdef, proconfig from pg_proc where pronamespace = 'public'::regnamespace order by proname",
+      `select n.nspname || '.' || p.proname as name, p.prosecdef, p.proconfig
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public', 'private') order by 1`,
     );
-    expect(res.rows.map((r) => r.proname)).toEqual(
-      [...LIMIT_FUNCTIONS, "owned_conversation_ids", "owned_project_ids"].sort(),
+    expect(res.rows.map((r) => r.name)).toEqual(
+      [
+        ...LIMIT_FUNCTIONS.map((f) => `public.${f}`),
+        "private.owned_conversation_ids",
+        "private.owned_project_ids",
+      ].sort(),
     );
     for (const row of res.rows) {
-      expect(row.proconfig, row.proname).toContain('search_path=""');
+      expect(row.proconfig, row.name).toContain('search_path=""');
     }
-    expect(res.rows.filter((r) => r.prosecdef).map((r) => r.proname)).toEqual([
-      "owned_conversation_ids",
-      "owned_project_ids",
+    expect(res.rows.filter((r) => r.prosecdef).map((r) => r.name)).toEqual([
+      "private.owned_conversation_ids",
+      "private.owned_project_ids",
     ]);
   });
 
@@ -357,7 +376,9 @@ describe("function definitions", () => {
         has_function_privilege('anon', oid, 'execute') as anon,
         has_function_privilege('authenticated', oid, 'execute') as auth,
         has_function_privilege('service_role', oid, 'execute') as svc
-      from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
+      from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      order by proname`);
+    expect(res.rows).toHaveLength(LIMIT_FUNCTIONS.length + 2);
     for (const row of res.rows) {
       const helper = row.proname.startsWith("owned_");
       expect({ anon: row.anon, auth: row.auth, svc: row.svc }, row.proname).toEqual({
@@ -365,6 +386,20 @@ describe("function definitions", () => {
         auth: helper,
         svc: !helper,
       });
+    }
+  });
+
+  it("policies read the JWT once per statement (no bare auth.jwt() call)", async () => {
+    const res = await supa.db.query<{ policyname: string; expr: string }>(
+      `select policyname, coalesce(qual, '') || ' ' || coalesce(with_check, '') as expr
+       from pg_policies where schemaname = 'public'`,
+    );
+    expect(res.rows.length).toBeGreaterThan(0);
+    for (const row of res.rows) {
+      const bare = row.expr.replaceAll("( SELECT auth.jwt() AS jwt)", "");
+      expect(bare, row.policyname).not.toMatch(/auth\.jwt\(\)/);
+      // Helpers must be the private ones (public ones print without a prefix).
+      expect(row.expr, row.policyname).not.toMatch(/(?<!private\.)owned_\w+\(/);
     }
   });
 
@@ -453,10 +488,9 @@ describe("reserve_knowledge_source", () => {
           "select * from public.reserve_knowledge_source($1, 'Third', 'md', 3, 'a/x.md')",
           [PA],
         );
-        await tx.query(
-          "select * from public.reserve_knowledge_source($1, 'Fourth', 'text', 3)",
-          [PA],
-        );
+        await tx.query("select * from public.reserve_knowledge_source($1, 'Fourth', 'text', 3)", [
+          PA,
+        ]);
       }),
     ).rejects.toMatchObject({ message: "plan_limit", code: "AW001" });
   });
