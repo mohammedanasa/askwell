@@ -1,9 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { APP_NAME, PLAN_LIMITS } from "@askwell/shared";
-import Home from "./page";
+
+// Signed out: the header's Clerk components render their signed-out children.
+vi.mock("@clerk/nextjs", () => ({
+  ClerkLoading: () => null,
+  ClerkFailed: () => null,
+  Show: ({ when, children }: { when: string; children: ReactNode }) =>
+    when === "signed-out" ? children : null,
+}));
+
+const { default: Home } = await import("./page");
+const { NAV_LINKS } = await import("./_landing/Header");
 
 const html = renderToStaticMarkup(<Home />);
+
+/** The markup of the section with this id. */
+function section(id: string): string {
+  const start = html.indexOf(`<section id="${id}"`);
+  return start < 0 ? "" : html.slice(start, html.indexOf("</section>", start));
+}
 
 /** The Free and Pro cells of the pricing row with this label. */
 function pricingRow(label: string): string[] {
@@ -25,7 +42,26 @@ describe("landing page", () => {
   });
 
   it("shows three steps", () => {
-    expect(html.match(/<li/g)).toHaveLength(3);
+    expect(section("how-it-works").match(/<li/g)).toHaveLength(3);
+  });
+
+  it("renders the header with the logo before the main content", () => {
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).toContain(`<span>${APP_NAME}</span>`);
+    expect(html.indexOf("<header")).toBeLessThan(html.indexOf("<main"));
+  });
+
+  it.each(NAV_LINKS.map((link) => [link.href]))(
+    "header link %s points at a section on the page",
+    (href) => {
+      expect(html).toContain(`<section id="${href.slice(1)}"`);
+    },
+  );
+
+  it("every in-page link points at an id on the page", () => {
+    const anchors = [...html.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+    expect(anchors.length).toBeGreaterThan(0);
+    for (const id of anchors) expect(html).toContain(`id="${id}"`);
   });
 
   it.each([
@@ -54,6 +90,6 @@ describe("landing page", () => {
   });
 
   it("draws the demo without form controls", () => {
-    expect(html).not.toMatch(/<(input|textarea|form|button|iframe)/);
+    expect(section("demo")).not.toMatch(/<(input|textarea|form|button|iframe)/);
   });
 });
