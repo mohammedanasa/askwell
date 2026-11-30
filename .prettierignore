@@ -6,3 +6,4 @@ dist
 .claude
 .agents
 .jsmhq
+packages/db/types.ts
