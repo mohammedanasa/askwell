@@ -1,5 +1,4 @@
-// Askwell widget loader. Runs on the customer's site: a button and an iframe.
-// Stub for now; Phase 2 builds it. Must stay under 5 kb minified.
-(() => {})();
+// Entry for dist/widget.js. Install: <script src=".../widget.js" data-key="pk_..."></script>
+import { start } from "./loader";
 
-export {};
+void start();
