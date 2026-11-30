@@ -20,6 +20,9 @@ import { cx } from "../cx";
 /** Show the character counter from this many characters. */
 export const COUNTER_FROM = MAX_MESSAGE_CHARS - 100;
 
+/** The panel never asks to be shorter than this, so an empty chat isn't a thin strip. */
+export const MIN_PANEL_HEIGHT = 400;
+
 export const SEND_ERROR = "Sorry, something went wrong. Please try again.";
 
 export interface EmbedDeps {
@@ -67,6 +70,7 @@ export function EmbedPanel({ deps: overrides }: { deps?: Partial<EmbedDeps> }) {
   const conversationId = useRef<string | undefined>(undefined);
   const headerRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastHeight = useRef(0);
@@ -125,11 +129,16 @@ export function EmbedPanel({ deps: overrides }: { deps?: Partial<EmbedDeps> }) {
     const list = listRef.current;
     if (!list) return;
     list.scrollTop = list.scrollHeight;
-    const height =
+    // The chat's natural height: the content inside the scroll area, not the
+    // area itself (which always fills the iframe, so it could never shrink).
+    const listPadding = list.offsetHeight - list.clientHeight + 32; // borders + py-4
+    const natural =
       (headerRef.current?.offsetHeight ?? 0) +
-      list.scrollHeight +
+      (contentRef.current?.offsetHeight ?? 0) +
+      listPadding +
       (footerRef.current?.offsetHeight ?? 0);
-    if (messenger && height > 0 && height !== lastHeight.current) {
+    const height = Math.max(MIN_PANEL_HEIGHT, natural);
+    if (messenger && natural > 0 && height !== lastHeight.current) {
       lastHeight.current = height;
       messenger.post({ type: "resize", height });
     }
@@ -224,35 +233,37 @@ export function EmbedPanel({ deps: overrides }: { deps?: Partial<EmbedDeps> }) {
         role="log"
         aria-live="polite"
         aria-label="Messages"
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm"
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-sm"
       >
-        {messages.length === 0 && (
-          <p className="text-center text-muted">Ask a question to get started.</p>
-        )}
-        {messages.map((message) => (
-          // Plain text children: React escapes them, so nothing is parsed as HTML.
-          <p
-            key={message.id}
-            data-role={message.role}
-            className={cx(
-              "w-fit max-w-[85%] rounded-panel px-4 py-2.5 break-words whitespace-pre-wrap",
-              message.role === "visitor"
-                ? "ml-auto bg-primary text-primary-fg"
-                : "mr-auto border border-line bg-surface",
-            )}
-          >
-            {message.text}
-          </p>
-        ))}
-        {typing && (
-          <p
-            data-role="typing"
-            className="mr-auto w-fit rounded-panel border border-line bg-surface px-4 py-2.5 text-muted"
-          >
-            <span aria-hidden="true">…</span>
-            <span className="sr-only">Typing</span>
-          </p>
-        )}
+        <div ref={contentRef} className="space-y-3">
+          {messages.length === 0 && (
+            <p className="text-center text-muted">Ask a question to get started.</p>
+          )}
+          {messages.map((message) => (
+            // Plain text children: React escapes them, so nothing is parsed as HTML.
+            <p
+              key={message.id}
+              data-role={message.role}
+              className={cx(
+                "w-fit max-w-[85%] rounded-panel px-4 py-2.5 break-words whitespace-pre-wrap",
+                message.role === "visitor"
+                  ? "ml-auto bg-primary text-primary-fg"
+                  : "mr-auto border border-line bg-surface",
+              )}
+            >
+              {message.text}
+            </p>
+          ))}
+          {typing && (
+            <p
+              data-role="typing"
+              className="mr-auto w-fit rounded-panel border border-line bg-surface px-4 py-2.5 text-muted"
+            >
+              <span aria-hidden="true">…</span>
+              <span className="sr-only">Typing</span>
+            </p>
+          )}
+        </div>
       </div>
 
       <form ref={footerRef} onSubmit={onSubmit} className="shrink-0 border-t border-line p-3">

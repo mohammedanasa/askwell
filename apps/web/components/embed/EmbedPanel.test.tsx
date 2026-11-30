@@ -11,7 +11,13 @@ import {
   type WidgetConfig,
 } from "@askwell/shared";
 import { WIDGET_MESSAGE_NAMESPACE as ns } from "@askwell/shared/widget-protocol";
-import { COUNTER_FROM, EmbedPanel, SEND_ERROR, type EmbedDeps } from "./EmbedPanel";
+import {
+  COUNTER_FROM,
+  EmbedPanel,
+  MIN_PANEL_HEIGHT,
+  SEND_ERROR,
+  type EmbedDeps,
+} from "./EmbedPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -266,6 +272,31 @@ describe("loader messages", () => {
     await press("Enter");
     await settle();
     expect(unread().at(-1)).toEqual({ ns, type: "unread", count: 1 });
+  });
+
+  it("asks for its content height, at least MIN_PANEL_HEIGHT, as it grows", async () => {
+    // happy-dom has no layout: give the content wrapper a height that grows per message.
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.tagName === "HEADER") return 60;
+        if (this.tagName === "FORM") return 90;
+        if (this.className === "space-y-3") return this.children.length * 150;
+        return 0;
+      });
+    await render();
+    const resizes = () =>
+      posted()
+        .filter((m) => m.type === "resize")
+        .map((m) => m.height);
+    expect(resizes()).toEqual([MIN_PANEL_HEIGHT]); // empty chat: the floor
+    await type("hi");
+    await press("Enter");
+    await settle();
+    // 2 bubbles: 60 + 300 + 32 + 90 = 482
+    expect(resizes().at(-1)).toBe(482);
+    for (const [, target] of parent.postMessage.mock.calls) expect(target).toBe(HOST);
+    height.mockRestore();
   });
 
   it("Esc inside the panel posts close", async () => {
