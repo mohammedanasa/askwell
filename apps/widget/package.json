@@ -9,6 +9,9 @@
     "test": "vitest run",
     "build": "node scripts/build.ts && node scripts/check-size.ts"
   },
+  "dependencies": {
+    "@askwell/shared": "workspace:*"
+  },
   "devDependencies": {
     "esbuild": "^0.28.2"
   }

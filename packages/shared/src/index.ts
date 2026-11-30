@@ -4,3 +4,4 @@ export * from "./api";
 export * from "./limits";
 export * from "./plans";
 export * from "./widget";
+export * from "./widget-protocol";
