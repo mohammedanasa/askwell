@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const protect = vi.fn(async () => ({ userId: "user_from_clerk" }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: { protect } }));
-vi.mock("@clerk/nextjs", () => ({ UserButton: () => null }));
+vi.mock("@clerk/nextjs", () => ({
+  ClerkProvider: ({ children }: { children: ReactNode }) => children,
+  UserButton: () => null,
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
 
 const ensureAccount = vi.fn<(id: string) => Promise<void>>(async () => {});
