@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ClerkProvider } from "@clerk/nextjs";
 import { APP_NAME } from "@askwell/shared";
-import { AFTER_AUTH_PATH, SIGN_IN_PATH, SIGN_UP_PATH } from "../lib/auth/routes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,15 +12,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="antialiased">
-        <ClerkProvider
-          signInUrl={SIGN_IN_PATH}
-          signUpUrl={SIGN_UP_PATH}
-          signInFallbackRedirectUrl={AFTER_AUTH_PATH}
-          signUpFallbackRedirectUrl={AFTER_AUTH_PATH}
-          afterSignOutUrl={SIGN_IN_PATH}
-        >
-          {children}
-        </ClerkProvider>
+        {/* No ClerkProvider here: /embed runs inside customers' sites and must load no
+            Clerk JS. Pages that need Clerk wrap themselves (see lib/auth/clerk.ts). */}
+        {children}
       </body>
     </html>
   );
