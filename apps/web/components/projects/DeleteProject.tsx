@@ -6,7 +6,7 @@ import { Button } from "../Button";
 import { GlassPanel } from "../GlassPanel";
 import { callApi, type ApiFailure } from "./api";
 import { FormError } from "./FormError";
-import { inputClass } from "./styles";
+import { dialogClass, inputClass } from "./styles";
 
 /** Delete is enabled only when the typed text is exactly the project name. */
 export function canConfirmDelete(typed: string, name: string): boolean {
@@ -121,7 +121,7 @@ export function DeleteProject({ id, name }: { id: string; name: string }) {
         ref={dialog}
         aria-labelledby="delete-project-title"
         onClose={() => setTyped("")}
-        className="glass m-auto w-[calc(100%-2rem)] max-w-md rounded-panel bg-surface p-6 text-fg backdrop:bg-glow backdrop:backdrop-blur-sm"
+        className={dialogClass}
       >
         <DeleteDialogBody
           name={name}
