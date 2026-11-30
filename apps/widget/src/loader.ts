@@ -111,7 +111,7 @@ function mount(
   button.setAttribute("aria-controls", "p");
   // Static markup only; the label goes in as text, never HTML.
   button.innerHTML =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span></span><span class="u" hidden></span>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span class="l"></span><span class="u" hidden></span>';
   const [, labelEl, badge] = button.children as unknown as [Element, HTMLElement, HTMLElement];
   labelEl.textContent = config.label;
   // Panel last, so full screen on phones it covers the button.

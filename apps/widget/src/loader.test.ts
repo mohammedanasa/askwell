@@ -176,6 +176,17 @@ describe("button", () => {
     expect(button().type).toBe("button");
   });
 
+  it("keeps the button on screen with a long label (ellipsis, full label still the name)", async () => {
+    const label = "W".repeat(40);
+    await load({ config: { ...goodConfig, label } });
+    const css = root().querySelector("style")!.textContent!;
+    expect(css).toMatch(/\.b\{[^}]*max-width:calc\(100vw - 40px\)/);
+    expect(css).toContain(
+      ".l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    );
+    expect(button().querySelector(".l")!.textContent).toBe(label);
+  });
+
   it.each([
     ["top-right", /\.b\{top:20px/, /right:20px/],
     ["bottom-right", /\.b\{bottom:20px/, /right:20px/],
