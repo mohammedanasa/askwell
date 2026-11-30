@@ -5,6 +5,7 @@ import { APP_NAME, PLAN_LIMITS } from "@askwell/shared";
 
 // Signed out: the header's Clerk components render their signed-out children.
 vi.mock("@clerk/nextjs", () => ({
+  ClerkProvider: ({ children }: { children: ReactNode }) => children,
   ClerkLoading: () => null,
   ClerkFailed: () => null,
   Show: ({ when, children }: { when: string; children: ReactNode }) =>
