@@ -102,6 +102,11 @@ describe("landing header", () => {
     expect(html).not.toMatch(new RegExp(`<nav id="${MENU_ID}"[^>]*hidden=""`));
   });
 
+  it("gives the desktop and mobile navs different landmark names", () => {
+    const labels = [...render().matchAll(/<nav[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(labels).toEqual(["Main", "Main menu"]);
+  });
+
   it("starts closed", () => {
     expect(renderToStaticMarkup(<Header />)).toContain('aria-expanded="false"');
   });

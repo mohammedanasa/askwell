@@ -103,7 +103,7 @@ export function HeaderView({ open, onMenu, buttonRef }: HeaderViewProps): ReactN
 
       <nav
         id={MENU_ID}
-        aria-label="Main"
+        aria-label="Main menu"
         hidden={!open}
         className="border-t border-glass-line md:hidden"
       >
