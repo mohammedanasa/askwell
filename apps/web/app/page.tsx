@@ -1,5 +1,6 @@
 import { Demo } from "./_landing/Demo";
 import { Footer } from "./_landing/Footer";
+import { Header } from "./_landing/Header";
 import { Hero } from "./_landing/Hero";
 import { HowItWorks } from "./_landing/HowItWorks";
 import { Install } from "./_landing/Install";
@@ -14,6 +15,7 @@ export default function Home() {
         <div className="absolute top-[40%] -left-48 size-[28rem] rounded-pill bg-glow blur-glow" />
         <div className="absolute top-[70%] -right-48 size-[28rem] rounded-pill bg-glow blur-glow" />
       </div>
+      <Header />
       <main>
         <Hero />
         <HowItWorks />

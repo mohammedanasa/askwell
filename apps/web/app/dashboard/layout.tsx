@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
-import { APP_NAME } from "@askwell/shared";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
+import { Logo } from "../../components/Logo";
 import { DashboardNav } from "../../components/dashboard/DashboardNav";
 import { ensureAccount } from "../../lib/accounts";
 
@@ -57,8 +57,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
       <header className="sticky top-0 z-10 border-b border-glass-line bg-glass backdrop-blur-glass">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/dashboard" className="text-base font-semibold tracking-tight">
-            {APP_NAME}
+          <Link href="/dashboard" className="rounded-control text-base">
+            <Logo />
           </Link>
           <UserButton />
         </div>
